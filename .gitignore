@@ -1,7 +1,2 @@
-build/
-vreader_data/
-*.bin
-*.ppm
-*.exe
-*.tar.gz
-*.zip
+build/obj/
+build/lib/
