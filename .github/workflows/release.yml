@@ -1,0 +1,53 @@
+# Builds VReaderEmu.exe and publishes VReaderEmu-<tag>-win64.zip (exe + firmware\)
+# as a GitHub release whenever a tag like v1.0 is pushed.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang / lld / llvm-dlltool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm zip
+          echo "$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1)" >> "$GITHUB_PATH"
+
+      - name: Build headless Linux harness (compile check)
+        run: make
+
+      - name: Build Windows exe
+        run: sh build_win.sh
+
+      - name: Package
+        id: pkg
+        run: |
+          NAME="VReaderEmu-${GITHUB_REF_NAME}-win64"
+          [ "$GITHUB_REF_TYPE" = tag ] || NAME="VReaderEmu-dev-win64"
+          mkdir -p "dist/$NAME"
+          cp build/VReaderEmu.exe README.md "dist/$NAME/"
+          cp -r firmware "dist/$NAME/"
+          (cd dist && zip -r -9 "$NAME.zip" "$NAME")
+          echo "zip=dist/$NAME.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VReaderEmu-win64
+          path: ${{ steps.pkg.outputs.zip }}
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.pkg.outputs.zip }}
+          generate_release_notes: true
