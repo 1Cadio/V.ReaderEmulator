@@ -21,5 +21,8 @@ EXPORTS
   CloseHandle
   GetCommandLineA
   GetLastError
+  FindFirstFileA
+  FindNextFileA
+  FindClose
   SetUnhandledExceptionFilter
   CreateThread

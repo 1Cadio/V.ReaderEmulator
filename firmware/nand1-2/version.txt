@@ -1,0 +1,13 @@
+Loader\UniqueKey.bin=v2010.0614.01/5CBF6BA0
+Loader\NANDLoader.bin=v2010.0910.01/172FCB94
+Loader\FATLoader.bin=v2010.0920.01/B8857B47
+fonts\arial.ttf=v2010.0324.01/FA719BF8
+fonts\arialbd.ttf=v2010.0324.01/C9FBCA9D
+fonts\arialbi.ttf=v2010.0324.01/B81DBAD9
+fonts\ariali.ttf=v2010.0324.01/B81DBAD9
+Books\Title_1.bin=v2010.0618.01/2240BB53
+exec_script=v2010.0726.01/CD72CCC
+saplayer=v2010.0325.01/207D3CB9
+SystemMenu.bin=v2010.0916.01/1ADA47C2
+linux_kernel.bin=v2010.0924.01/53D58C7B
+Logo.avi=v2010.0823.01/9617B04F

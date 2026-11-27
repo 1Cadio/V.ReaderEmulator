@@ -62,22 +62,8 @@ static void mbr_entry(uint8_t *e, uint8_t type, uint32_t start, uint32_t size) {
     e[12] = size; e[13] = size >> 8; e[14] = size >> 16; e[15] = size >> 24;
 }
 
-int install_from_sd(const char *sd_path, const char *nand_path, const char *key_path, const char *kernel_path, char *errmsg, int errlen) {
-    FILE *f = fopen(sd_path, "rb");
-    if (!f) { vr_snprintf(errmsg, errlen, "Cannot open SD image:\n%s", sd_path); return -1; }
-    uint8_t mbr[512];
-    if (fread(mbr, 1, 512, f) != 512 || mbr[510] != 0x55 || mbr[511] != 0xaa) {
-        fclose(f); vr_snprintf(errmsg, errlen, "Not a valid SD card image (no MBR):\n%s", sd_path); return -1;
-    }
-    uint32_t pstart = mbr[0x1c6] | (mbr[0x1c7] << 8) | (mbr[0x1c8] << 16) | ((uint32_t)mbr[0x1c9] << 24);
-    fat_vol v;
-    if (fatr_open(&v, f, (uint64_t)pstart * 512)) {
-        fclose(f); vr_snprintf(errmsg, errlen, "SD image has no FAT partition"); return -1;
-    }
-    LOG("Installing firmware from %s\n", sd_path);
-    int err = 0;
-    fatw_node *t1 = load_tree(&v, "NAND1-1", "", &err);
-    fatw_node *t2 = load_tree(&v, "NAND1-2", "", &err);
+static int install_build(fatw_node *t1, fatw_node *t2, uint8_t *key, uint32_t keysz, const char *nand_path, const char *key_path, const char *kernel_path, char *errmsg, int errlen) {
+    if (!key || keysz < 16352) { vr_snprintf(errmsg, errlen, "The firmware is missing Loader/UniqueKey.bin"); return -1; }
     {   /* pre-seed touchscreen calibration (identity) so first boot does not stop in ts_calibrate */
         static const char cal[] = "65536 0 0 0 65536 0 65536";
         fatw_node *c = (fatw_node *)calloc(1, sizeof(fatw_node));
@@ -85,12 +71,6 @@ int install_from_sd(const char *sd_path, const char *nand_path, const char *key_
         c->data = (const uint8_t *)cal; c->size = sizeof cal;
         c->next = t2->child; t2->child = c;
     }
-    uint32_t keysz = 0;
-    uint8_t *key = fatr_read_file(&v, "Loader/UniqueKey.bin", &keysz);
-    fatr_close(&v);
-    fclose(f);
-    if (err || !t1->child) { vr_snprintf(errmsg, errlen, "SD image does not contain the V.Reader firmware (NAND1-1 folder missing)"); return -1; }
-    if (!key || keysz < 16352) { vr_snprintf(errmsg, errlen, "SD image is missing Loader/UniqueKey.bin"); return -1; }
 
     /* ---- logical disk ---- */
     uint8_t *disk = (uint8_t *)malloc((size_t)DISK_SECTORS * 512);
@@ -181,6 +161,88 @@ int install_from_sd(const char *sd_path, const char *nand_path, const char *key_
     }
     vr_snprintf(errmsg, errlen, "linux_kernel.bin not found in the SD image");
     return -1;
+}
+
+int install_from_sd(const char *sd_path, const char *nand_path, const char *key_path, const char *kernel_path, char *errmsg, int errlen) {
+    FILE *f = fopen(sd_path, "rb");
+    if (!f) { vr_snprintf(errmsg, errlen, "Cannot open SD image:\n%s", sd_path); return -1; }
+    uint8_t mbr[512];
+    if (fread(mbr, 1, 512, f) != 512 || mbr[510] != 0x55 || mbr[511] != 0xaa) {
+        fclose(f); vr_snprintf(errmsg, errlen, "Not a valid SD card image (no MBR):\n%s", sd_path); return -1;
+    }
+    uint32_t pstart = mbr[0x1c6] | (mbr[0x1c7] << 8) | (mbr[0x1c8] << 16) | ((uint32_t)mbr[0x1c9] << 24);
+    fat_vol v;
+    if (fatr_open(&v, f, (uint64_t)pstart * 512)) {
+        fclose(f); vr_snprintf(errmsg, errlen, "SD image has no FAT partition"); return -1;
+    }
+    LOG("Installing firmware from %s\n", sd_path);
+    int err = 0;
+    fatw_node *t1 = load_tree(&v, "NAND1-1", "", &err);
+    fatw_node *t2 = load_tree(&v, "NAND1-2", "", &err);
+    uint32_t keysz = 0;
+    uint8_t *key = fatr_read_file(&v, "Loader/UniqueKey.bin", &keysz);
+    fatr_close(&v);
+    fclose(f);
+    if (err || !t1->child) { vr_snprintf(errmsg, errlen, "SD image does not contain the V.Reader firmware (NAND1-1 folder missing)"); return -1; }
+    return install_build(t1, t2, key, keysz, nand_path, key_path, kernel_path, errmsg, errlen);
+}
+
+/* ---- install from an extracted firmware folder (NAND1-1, NAND1-2, Loader/UniqueKey.bin) ---- */
+struct dl_ctx { const char *dir; fatw_node **tail; int err; };
+static fatw_node *load_dir(const char *dir, const char *name, int *err);
+static void dl_cb(const char *name, int is_dir, void *vctx) {
+    struct dl_ctx *x = (struct dl_ctx *)vctx;
+    if (!strcmp(name, ".") || !strcmp(name, "..")) return;
+    char sub[1024];
+    vr_snprintf(sub, sizeof sub, "%s/%s", x->dir, name);
+    fatw_node *c;
+    if (is_dir) c = load_dir(sub, name, &x->err);
+    else {
+        c = (fatw_node *)calloc(1, sizeof(fatw_node));
+        vr_snprintf(c->name, sizeof c->name, "%s", name);
+        uint32_t sz = 0;
+        c->data = load_file(sub, &sz);
+        c->size = sz;
+        if (!c->data) { LOG("install: cannot read %s\n", sub); x->err = 1; c->data = (uint8_t *)calloc(1, 1); c->size = 0; }
+    }
+    *x->tail = c; x->tail = &c->next;
+}
+static fatw_node *load_dir(const char *dir, const char *name, int *err) {
+    fatw_node *n = (fatw_node *)calloc(1, sizeof(fatw_node));
+    vr_snprintf(n->name, sizeof n->name, "%s", name);
+    n->is_dir = 1;
+    struct dl_ctx x = {dir, &n->child, 0};
+    if (plat_listdir(dir, dl_cb, &x) < 0) *err = 1;
+    if (x.err) *err = 1;
+    return n;
+}
+
+/* find a directory entry case-insensitively; writes dir/<actual name> into out */
+struct ci_ctx { const char *want; char found[256]; };
+static void ci_cb(const char *name, int is_dir, void *v) {
+    struct ci_ctx *c = (struct ci_ctx *)v; (void)is_dir;
+    if (!strcasecmp(name, c->want)) vr_snprintf(c->found, sizeof c->found, "%s", name);
+}
+static void ci_path(const char *dir, const char *name, char *out, int outlen) {
+    struct ci_ctx c; c.want = name; c.found[0] = 0;
+    plat_listdir(dir, ci_cb, &c);
+    vr_snprintf(out, outlen, "%s/%s", dir, c.found[0] ? c.found : name);
+}
+
+int install_from_dir(const char *dir, const char *nand_path, const char *key_path, const char *kernel_path, char *errmsg, int errlen) {
+    char p1[1024], p2[1024], pl[1024], pk[1100];
+    ci_path(dir, "NAND1-1", p1, sizeof p1);
+    ci_path(dir, "NAND1-2", p2, sizeof p2);
+    ci_path(dir, "Loader", pl, sizeof pl);
+    ci_path(pl, "UniqueKey.bin", pk, sizeof pk);
+    int err = 0;
+    LOG("Installing firmware from folder %s\n", dir);
+    fatw_node *t1 = load_dir(p1, "", &err);
+    fatw_node *t2 = load_dir(p2, "", &err);
+    uint32_t keysz = 0;
+    uint8_t *key = load_file(pk, &keysz);
+    if (err || !t1->child) { vr_snprintf(errmsg, errlen, "The firmware folder is incomplete:\n%s", dir); return -1; }
+    return install_build(t1, t2, key, keysz, nand_path, key_path, kernel_path, errmsg, errlen);
 }
 
 /* extract the kernel image from the SD image */

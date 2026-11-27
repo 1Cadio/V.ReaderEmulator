@@ -32,7 +32,9 @@ int main(int argc, char **argv) {
     struct stat st;
     if (stat("nand.bin", &st)) {
         uint64_t t0 = plat_time_us();
-        if (install_from_sd(sd, "nand.bin", "key.bin", "kernel.bin", err, sizeof err)) { printf("install failed: %s\n", err); return 1; }
+        struct stat sst;
+        int isdir = stat(sd, &sst) == 0 && S_ISDIR(sst.st_mode);
+        if ((isdir ? install_from_dir : install_from_sd)(sd, "nand.bin", "key.bin", "kernel.bin", err, sizeof err)) { printf("install failed: %s\n", err); return 1; }
         printf("install took %.2fs\n", (plat_time_us() - t0) / 1e6);
     }
     if (machine_boot("nand.bin", "key.bin", "kernel.bin", err, sizeof err)) { printf("boot failed: %s\n", err); return 1; }

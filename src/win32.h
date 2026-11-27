@@ -182,3 +182,7 @@ IMPORT HANDLE WINAPI CreateThread(void *, size_t, THREAD_START, void *, DWORD, D
 IMPORT void WINAPI DragAcceptFiles(HWND, BOOL);
 IMPORT UINT WINAPI DragQueryFileA(HANDLE, UINT, char *, UINT);
 IMPORT void WINAPI DragFinish(HANDLE);
+typedef struct { DWORD dwFileAttributes; DWORD ftCreationTime[2], ftLastAccessTime[2], ftLastWriteTime[2]; DWORD nFileSizeHigh, nFileSizeLow, dwReserved0, dwReserved1; char cFileName[260]; char cAlternateFileName[14]; } WIN32_FIND_DATAA;
+IMPORT HANDLE WINAPI FindFirstFileA(const char *, WIN32_FIND_DATAA *);
+IMPORT BOOL WINAPI FindNextFileA(HANDLE, WIN32_FIND_DATAA *);
+IMPORT BOOL WINAPI FindClose(HANDLE);

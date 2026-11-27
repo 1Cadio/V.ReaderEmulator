@@ -7,8 +7,9 @@ and runs VTech's **original, unmodified firmware**: the Linux 2.6.17 kernel, the
 GNAND flash driver, the Flash Lite player (`saplayer`) and the V.Reader system
 menu, plus books from **cartridges**.
 
-The emulator itself contains no VTech code or data. You supply the firmware from
-VTech's GPL source release (see below).
+The repository includes the V.Reader firmware files from VTech's public GPL
+source release in `firmware/`, so it works out of the box. No cartridges are
+included.
 
 ## Features
 
@@ -24,13 +25,14 @@ VTech's GPL source release (see below).
 
 ## Getting started
 
-1. Get the firmware. VTech published the V.Reader GPL code release, which contains
-   `vreader_sd.tar.gz` (the SD-card firmware update image).
-2. Put `VReaderEmu.exe` in the same folder as `vreader_sd.tar.gz`,
-   `vreader_sd.bin`, or the extracted release folder.
-3. Run `VReaderEmu.exe`. On first start it unpacks the image with Windows' built-in
-   `tar`, installs the firmware into `vreader_data\nand.bin` and boots. If it can't
-   find the image, it asks you to pick it.
+1. Download the repository (**Code > Download ZIP**) and extract it.
+2. Run `VReaderEmu.exe`. On first start it installs the bundled `firmware\` folder
+   into `vreader_data\nand.bin` (takes under a second) and boots.
+
+Keep `VReaderEmu.exe` next to the `firmware` folder. Without that folder it falls
+back to looking for VTech's `vreader_sd.tar.gz` / `vreader_sd.bin` SD update image,
+and asks you to pick it if it can't find one. **Console > Reinstall firmware**
+starts over with a fresh internal NAND.
 
 ### Cartridges
 
@@ -77,7 +79,8 @@ Useful environment variables: `SYS=1` (syscall trace), `EXC=1` (exception trace)
 or touches), `RESET=1` (test a console reset).
 
 ```sh
-build/vrhead path/to/vreader_sd.bin 60   # emulate 60 seconds
+build/vrhead firmware 60                 # emulate 60 seconds from the bundled firmware
+build/vrhead path/to/vreader_sd.bin 60   # or from the SD update image
 ```
 
 ## How it works
@@ -88,7 +91,8 @@ build/vrhead path/to/vreader_sd.bin 60   # emulate 60 seconds
 | `src/soc.c` | W55VA91 bus and peripherals |
 | `src/fmi.c` | NAND controller, on-board NAND and cartridge chips |
 | `src/apu.c` | Audio DAC with DMA ring buffer and resampling |
-| `src/install.c` | Builds the GNAND-formatted internal NAND from the SD image |
+| `src/install.c` | Builds the GNAND-formatted internal NAND from `firmware/` or the SD image |
+| `firmware/` | VTech firmware files (`nand1-1`, `nand1-2`, `Loader/UniqueKey.bin`) |
 | `src/cart.c` | Repacks cartridge contents into a GNAND-formatted NAND card |
 | `src/fatfs.c` | FAT reader/writer used by the installers |
 | `src/machine.c` | High-level boot (replaces the boot ROM and loaders) |
@@ -111,4 +115,5 @@ Notes on the boot process:
 ## Disclaimer
 
 This project is not affiliated with or endorsed by VTech. V.Reader is a trademark
-of VTech. Do not distribute VTech firmware, keys or cartridge images.
+of VTech. The firmware in `firmware/` comes from VTech's public GPL source release.
+Cartridge images are not included; use dumps of cartridges you own.

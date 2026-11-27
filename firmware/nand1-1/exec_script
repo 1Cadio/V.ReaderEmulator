@@ -1,0 +1,34 @@
+#!/bin/sh
+cd /mnt/nand1-1
+
+/usr/loading 32 100
+
+#------------------------------------------
+# added by HuangQi
+
+mkdir /mnt/sysmenu
+mkdir /mnt/theme
+mkdir /mnt/book
+mkdir /mnt/dict
+mkdir /mnt/bundle0
+mkdir /mnt/bundle1
+
+lmaid ./SystemMenu.bin /dev/loop0 /mnt/sysmenu
+
+#------------------------------------------
+
+# Install SD Card Driver
+mkdir /mnt/sd
+insmod /usr/w55va91_sdio.ko
+
+# Run SA Player
+./saplayer -qws /mnt/sysmenu/TitleSystemMenu/SystemMenu.swf /mnt/sysmenu/TitleSystemMenu/DynamicMenu.swf &
+
+# Run System Manager
+/usr/systemManager &
+
+# Run USB Manager
+/usr/usbManager &
+
+# Run TOP
+#busybox top &

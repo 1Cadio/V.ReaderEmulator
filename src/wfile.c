@@ -42,3 +42,14 @@ long long w_ftell(FILE *f) {
     return pos.QuadPart;
 }
 int w_fflush(FILE *f) { FlushFileBuffers(f->h); return 0; }
+
+int plat_listdir(const char *path, void (*cb)(const char *, int, void *), void *ctx) {
+    char pat[2048];
+    vr_snprintf(pat, sizeof pat, "%s\\*", path);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    do { cb(fd.cFileName, (fd.dwFileAttributes & 0x10) != 0, ctx); } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    return 0;
+}

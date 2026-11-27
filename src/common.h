@@ -92,6 +92,8 @@ void plat_log(const char *s);           /* debug log line */
 uint64_t plat_time_us(void);            /* monotonic microseconds */
 void plat_sleep_us(uint32_t us);
 void plat_fatal(const char *msg);
+/* list a directory: cb(name, is_dir, ctx) per entry; returns -1 if it can't be opened */
+int plat_listdir(const char *path, void (*cb)(const char *name, int is_dir, void *ctx), void *ctx);
 
 /* ---- Logging ---- */
 void vr_vsnprintf(char *buf, size_t n, const char *fmt, va_list ap);

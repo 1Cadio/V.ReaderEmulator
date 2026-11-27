@@ -376,7 +376,19 @@ static int locate_sd(char *out, int outlen) {
 
 static int do_install(const char *sd) {
     char sdp[1400], err[600];
-    if (!sd) { if (locate_sd(sdp, sizeof sdp)) return -1; sd = sdp; }
+    if (!sd) {
+        /* bundled firmware folder next to the exe (firmware\NAND1-1, NAND1-2, Loader\UniqueKey.bin) */
+        char fw[1200], chk[1300];
+        vr_snprintf(fw, sizeof fw, "%sfirmware", exedir);
+        vr_snprintf(chk, sizeof chk, "%s\\nand1-1\\linux_kernel.bin", fw);
+        if (file_exists(chk)) {
+            set_title("V.Reader Emulator - installing firmware into virtual NAND ...");
+            if (install_from_dir(fw, p_nand, p_key, p_kernel, err, sizeof err) == 0) return 0;
+            MessageBoxA(hwnd, err, "Firmware install failed", MB_OK | MB_ICONERROR);
+        }
+        if (locate_sd(sdp, sizeof sdp)) return -1;
+        sd = sdp;
+    }
     set_title("V.Reader Emulator - installing firmware into virtual NAND ...");
     if (install_from_sd(sd, p_nand, p_key, p_kernel, err, sizeof err)) {
         MessageBoxA(hwnd, err, "Firmware install failed", MB_OK | MB_ICONERROR);
