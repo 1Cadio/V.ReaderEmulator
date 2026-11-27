@@ -25,7 +25,8 @@ included.
 
 ## Getting started
 
-1. Download the repository (**Code > Download ZIP**) and extract it.
+1. Download `VReaderEmu-*-win64.zip` from the [Releases](https://github.com/1Cadio/v.reader/releases)
+   page and extract it.
 2. Run `VReaderEmu.exe`. On first start it installs the bundled `firmware\` folder
    into `vreader_data\nand.bin` (takes under a second) and boots.
 
@@ -92,7 +93,7 @@ build/vrhead path/to/vreader_sd.bin 60   # or from the SD update image
 | `src/fmi.c` | NAND controller, on-board NAND and cartridge chips |
 | `src/apu.c` | Audio DAC with DMA ring buffer and resampling |
 | `src/install.c` | Builds the GNAND-formatted internal NAND from `firmware/` or the SD image |
-| `firmware/` | VTech firmware files (`nand1-1`, `nand1-2`, `Loader/UniqueKey.bin`) |
+| `firmware/` | VTech firmware files, packaged next to the exe in releases (`nand1-1`, `nand1-2`, `Loader/UniqueKey.bin`) |
 | `src/cart.c` | Repacks cartridge contents into a GNAND-formatted NAND card |
 | `src/fatfs.c` | FAT reader/writer used by the installers |
 | `src/machine.c` | High-level boot (replaces the boot ROM and loaders) |
