@@ -1,0 +1,7 @@
+build/
+vreader_data/
+*.bin
+*.ppm
+*.exe
+*.tar.gz
+*.zip

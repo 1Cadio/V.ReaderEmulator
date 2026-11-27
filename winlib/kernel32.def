@@ -1,0 +1,25 @@
+LIBRARY kernel32.dll
+EXPORTS
+  CreateFileA
+  ReadFile
+  WriteFile
+  SetFilePointerEx
+  FlushFileBuffers
+  GetModuleHandleA
+  GetModuleFileNameA
+  ExitProcess
+  Sleep
+  QueryPerformanceCounter
+  QueryPerformanceFrequency
+  OutputDebugStringA
+  GetFileAttributesA
+  CreateDirectoryA
+  DeleteFileA
+  CreateProcessA
+  WaitForSingleObject
+  GetExitCodeProcess
+  CloseHandle
+  GetCommandLineA
+  GetLastError
+  SetUnhandledExceptionFilter
+  CreateThread

@@ -1,0 +1,33 @@
+LIBRARY msvcrt.dll
+EXPORTS
+  malloc
+  calloc
+  realloc
+  free
+  memcpy
+  memmove
+  memset
+  memcmp
+  strlen
+  strcmp
+  strncmp
+  strcpy
+  strcat
+  strchr
+  strrchr
+  _stricmp
+  _vsnprintf
+  sprintf
+
+
+
+
+  fseek
+
+
+
+  atol
+  atoi
+  exit
+  toupper
+  tolower
