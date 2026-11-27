@@ -10,6 +10,7 @@ FILE *w_fopen(const char *path, const char *mode) {
     HANDLE h = CreateFileA(path, acc, 1 | 2 /*share read|write*/, NULL, disp, 0x80, NULL);
     if (h == INVALID_HANDLE_VALUE) return NULL;
     FILE *f = (FILE *)malloc(sizeof(FILE));
+    if (!f) { CloseHandle(h); return NULL; }
     f->h = h;
     return f;
 }

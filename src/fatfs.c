@@ -381,3 +381,13 @@ int fatw_build(uint8_t *img, uint32_t nsect, uint32_t hidden, const char *label,
     free(w.fat);
     return 0;
 }
+
+void fatw_free(fatw_node *n) {
+    while (n) {
+        fatw_node *next = n->next;
+        fatw_free(n->child);
+        free((void *)n->data);
+        free(n);
+        n = next;
+    }
+}

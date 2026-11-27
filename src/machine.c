@@ -6,18 +6,25 @@
 uint8_t *load_file(const char *path, uint32_t *size) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
-    fseeko(f, 0, SEEK_END);
-    long long n = ftello(f);
-    fseeko(f, 0, SEEK_SET);
+    long long n = -1;
+    if (fseeko(f, 0, SEEK_END) == 0) n = ftello(f);
+    if (n < 0 || n > 0xffffffffll || fseeko(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
     uint8_t *b = (uint8_t *)malloc((size_t)n + 1);
+    if (!b) { fclose(f); return NULL; }
     if (fread(b, 1, (size_t)n, f) != (size_t)n) { free(b); fclose(f); return NULL; }
     fclose(f);
     *size = (uint32_t)n;
     return b;
 }
 
+/* kernel log scraping state (see machine_dump_log) */
+#define KLOG_LEN 16384
+static uint32_t logbuf, logpos;
+static int log_wrapped;
+
 int machine_boot(const char *nand_path, const char *key_path, const char *kernel_path, char *errmsg, int errlen) {
     uint32_t ksz, keysz;
+    logbuf = logpos = 0; log_wrapped = 0;   /* RAM is cleared below; find the log again */
     uint8_t *k = load_file(kernel_path, &ksz);
     if (!k) { vr_snprintf(errmsg, errlen, "Cannot load %s", kernel_path); return -1; }
     uint8_t *key = load_file(key_path, &keysz);
@@ -55,14 +62,22 @@ uint32_t machine_find_logbuf(void) {
     return 0;
 }
 
-static uint32_t logbuf, logpos;
+/* Prints new lines from the kernel's log_buf. The buffer is a ring; without the
+ * kernel's log_end index we can't follow it once it wraps, so say so once. */
 void machine_dump_log(void) {
+    if (log_wrapped) return;
     if (!logbuf) { logbuf = machine_find_logbuf(); logpos = logbuf; if (!logbuf) return; }
     char line[256]; int n = 0;
-    while (logpos < logbuf + 16384 && ram[logpos]) {
+    while (logpos < logbuf + KLOG_LEN && ram[logpos]) {
         char c = (char)ram[logpos++];
-        if (c == '\n' || n == 250) { line[n] = 0; LOG("[kernel] %s\n", line); n = 0; }
-        else line[n++] = c;
+        if (c == '\n') { line[n] = 0; LOG("[kernel] %s\n", line); n = 0; continue; }
+        line[n++] = c;
+        if (n == 250) { line[n] = 0; LOG("[kernel] %s\n", line); n = 0; }   /* split long lines, keep every char */
     }
-    logpos -= n;
+    if (logpos >= logbuf + KLOG_LEN) {
+        if (n) { line[n] = 0; LOG("[kernel] %s\n", line); n = 0; }
+        log_wrapped = 1;
+        LOG("[kernel] (log buffer wrapped; later kernel messages are not shown)\n");
+    }
+    logpos -= n;                          /* re-read an unfinished line next time */
 }

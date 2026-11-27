@@ -39,5 +39,7 @@ typedef struct fatw_node {
 /* build a FAT16 volume of nsect sectors into img (must be nsect*512 bytes, prefilled 0xff);
  * hidden = LBA offset of the partition. returns 0 on success */
 int fatw_build(uint8_t *img, uint32_t nsect, uint32_t hidden, const char *label, fatw_node *root);
+/* free a node tree whose nodes and file data were all malloc'd */
+void fatw_free(fatw_node *n);
 
 #endif

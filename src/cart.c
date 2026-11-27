@@ -30,7 +30,9 @@ uint8_t *cart_build_nand(const uint8_t *logical, uint64_t len, char *err, int er
     struct stk { fatw_node *n; char path[512]; };
     fatw_node *root = (fatw_node *)calloc(1, sizeof(fatw_node));
     root->is_dir = 1;
-    static struct stk st[256]; int sp = 0;
+    /* folders still to list; grows as needed so no folder is ever skipped */
+    int cap = 64, sp = 0;
+    struct stk *st = (struct stk *)malloc(sizeof(struct stk) * cap);
     st[sp].n = root; st[sp].path[0] = 0; sp++;
     while (sp) {
         struct stk cur = st[--sp];
@@ -42,17 +44,24 @@ uint8_t *cart_build_nand(const uint8_t *logical, uint64_t len, char *err, int er
             vr_snprintf(c->name, sizeof c->name, "%s", e[i].name);
             char sub[512];
             vr_snprintf(sub, sizeof sub, "%s%s%s", cur.path, cur.path[0] ? "/" : "", e[i].name);
-            if (e[i].is_dir) { c->is_dir = 1; if (sp < 256) { st[sp].n = c; vr_snprintf(st[sp].path, sizeof st[sp].path, "%s", sub); sp++; } }
+            if (e[i].is_dir) {
+                c->is_dir = 1;
+                if (sp == cap) { cap *= 2; st = (struct stk *)realloc(st, sizeof(struct stk) * cap); }
+                st[sp].n = c; vr_snprintf(st[sp].path, sizeof st[sp].path, "%s", sub); sp++;
+            }
             else { uint32_t sz = 0; c->data = fatr_read_file(&v, sub, &sz); c->size = sz; if (!c->data) { c->data = (uint8_t *)calloc(1, 1); c->size = 0; } }
             *tail = c; tail = &c->next;
         }
         free(e);
     }
+    free(st);
     fatr_close(&v);
 
     uint8_t *disk = (uint8_t *)malloc((size_t)C_SECTORS * 512);
     memset(disk, 0xff, (size_t)C_SECTORS * 512);
-    if (fatw_build(disk, C_SECTORS, 0, "CARTRIDGE", root)) {
+    int too_big = fatw_build(disk, C_SECTORS, 0, "CARTRIDGE", root);
+    fatw_free(root);                     /* file data has been copied into disk */
+    if (too_big) {
         free(disk); vr_snprintf(err, errlen, "The cartridge contents are too large to fit."); return NULL;
     }
     size_t rawsz = (size_t)C_NBLK * C_PPB * C_PAGE;
