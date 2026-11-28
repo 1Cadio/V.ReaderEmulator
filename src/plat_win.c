@@ -9,7 +9,7 @@ int _fltused = 0;
 
 static HWND hwnd;
 static HMENU hmenu, hview, cartmenu;
-static int scale = 2;
+static int scale = 1;          /* 1x on first launch; the chosen size is saved in vreader_data\view.txt */
 static uint32_t pixels[LCD_W * LCD_H];
 static char exedir[1024], datadir[1100];
 static char p_nand[1200], p_key[1200], p_kernel[1200];
@@ -178,12 +178,56 @@ static void mouse_touch(LPARAM lp, int down) {
 }
 
 /* ---------------- menu ---------------- */
-enum { ID_CART_IN = 90, ID_CART_OUT, ID_RESET = 100, ID_REINSTALL, ID_EXIT, ID_PAUSE, ID_TURBO, ID_X1, ID_X2, ID_X3, ID_X4, ID_KEYS, ID_ABOUT };
+enum { ID_CART_IN = 90, ID_CART_OUT, ID_RESET = 100, ID_REINSTALL, ID_EXIT, ID_PAUSE, ID_TURBO, ID_X1, ID_X2, ID_X3, ID_X4, ID_KEYS, ID_ABOUT, ID_FULLSCREEN };
+
+/* Fixed-size window: no resize border (WS_THICKFRAME) and no maximize button, so the
+ * client area is always exactly LCD size x scale and no black bars appear.
+ * Use View > Size to change the size, View > Fullscreen (Alt+Enter) for fullscreen. */
+#define WIN_STYLE (WS_OVERLAPPEDWINDOW & ~(0x00040000u /*WS_THICKFRAME*/ | 0x00010000u /*WS_MAXIMIZEBOX*/))
+
+static int fullscreen;
+static RECT win_rect;          /* window position/size to restore when leaving fullscreen */
+static char p_viewcfg[1200];
+
+static void save_view_cfg(void) {
+    FILE *f = fopen(p_viewcfg, "wb");
+    if (f) { char c = (char)('0' + scale); fwrite(&c, 1, 1, f); fclose(f); }
+}
+
+/* Fullscreen = borderless popup covering the whole monitor, menu hidden.
+ * paint() keeps the 480x272 aspect ratio, so very slim bars can remain on
+ * monitors that aren't exactly 30:17. */
+static void set_fullscreen(int on) {
+    if (on == fullscreen) return;
+    fullscreen = on;
+    if (on) {
+        GetWindowRect(hwnd, &win_rect);
+        MONITORINFO mi;
+        memset(&mi, 0, sizeof mi);
+        mi.cbSize = sizeof mi;
+        GetMonitorInfoA(MonitorFromWindow(hwnd, 2 /*MONITOR_DEFAULTTONEAREST*/), &mi);
+        SetMenu(hwnd, NULL);
+        SetWindowLongA(hwnd, -16 /*GWL_STYLE*/, (LONG)(0x80000000u /*WS_POPUP*/ | WS_VISIBLE));
+        SetWindowPos(hwnd, NULL, mi.rcMonitor.left, mi.rcMonitor.top,
+                     mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
+                     0x0004 | 0x0020 /*NOZORDER|FRAMECHANGED*/);
+    } else {
+        SetWindowLongA(hwnd, -16 /*GWL_STYLE*/, (LONG)(WIN_STYLE | WS_VISIBLE));
+        SetMenu(hwnd, hmenu);
+        SetWindowPos(hwnd, NULL, win_rect.left, win_rect.top,
+                     win_rect.right - win_rect.left, win_rect.bottom - win_rect.top,
+                     0x0004 | 0x0020 /*NOZORDER|FRAMECHANGED*/);
+    }
+    CheckMenuItem(hview, ID_FULLSCREEN, on ? MF_CHECKED : MF_UNCHECKED);
+    InvalidateRect(hwnd, NULL, 0);
+}
 
 static void set_scale(int s) {
+    set_fullscreen(0);
     scale = s;
+    save_view_cfg();
     RECT r = {0, 0, LCD_W * s, LCD_H * s};
-    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 1);
+    AdjustWindowRect(&r, WIN_STYLE, 1);
     SetWindowPos(hwnd, NULL, 0, 0, r.right - r.left, r.bottom - r.top, 0x0002 | 0x0004);  /* NOMOVE|NOZORDER */
     for (int i = 1; i <= 4; i++) CheckMenuItem(hview, ID_X1 + i - 1, i == s ? MF_CHECKED : MF_UNCHECKED);
 }
@@ -206,7 +250,7 @@ static const char keys_help[] =
     "  F2-F4, F7-F10\tOther console keys\n\n"
     "The mouse acts as the touch screen.\n"
     "Cartridges: Console > Insert cartridge (Ctrl+O), or drag a cartridge .bin onto the window.\n"
-    "Emulator: F11 = pause, Tab (hold) = fast forward.";
+    "Emulator: F11 = pause, Tab (hold) = fast forward, Alt+Enter = fullscreen.";
 
 static int do_install(const char *sd);
 static void set_title(const char *s);
@@ -260,12 +304,17 @@ static LRESULT WINAPI wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN:
         if (wp == 0x7A) { if (!(lp & (1 << 30))) { paused = !paused; CheckMenuItem(hmenu, ID_PAUSE, paused ? MF_CHECKED : MF_UNCHECKED); } return 0; }
         if (wp == VK_TAB) { turbo = 1; return 0; }
+        if (wp == VK_RETURN && m == WM_SYSKEYDOWN) { if (!(lp & (1 << 30))) set_fullscreen(!fullscreen); return 0; }  /* Alt+Enter */
         if (wp == 'O' && (GetKeyState(VK_CONTROL) & 0x8000)) { choose_cart(); return 0; }
         if (!(lp & (1 << 30))) key_event((int)wp, 1);
         if (m == WM_SYSKEYDOWN && wp != 0x79) break;   /* keep Alt+F4 */
         return 0;
+    case 0x0106: /* WM_SYSCHAR: swallow Alt+Enter so Windows doesn't beep */
+        if (wp == '\r') return 0;
+        break;
     case WM_KEYUP: case WM_SYSKEYUP:
         if (wp == VK_TAB) { turbo = 0; return 0; }
+        if (wp == VK_RETURN && m == WM_SYSKEYUP) return 0;
         key_event((int)wp, 0);
         if (m == WM_SYSKEYUP) break;
         return 0;
@@ -298,6 +347,7 @@ static LRESULT WINAPI wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_EXIT: DestroyWindow(h); return 0;
         case ID_PAUSE: paused = !paused; CheckMenuItem(hmenu, ID_PAUSE, paused ? MF_CHECKED : MF_UNCHECKED); return 0;
         case ID_X1: case ID_X2: case ID_X3: case ID_X4: set_scale((int)(wp & 0xffff) - ID_X1 + 1); return 0;
+        case ID_FULLSCREEN: set_fullscreen(!fullscreen); return 0;
         case ID_KEYS: MessageBoxA(h, keys_help, "Controls", MB_OK | MB_ICONINFORMATION); return 0;
         case ID_ABOUT:
             MessageBoxA(h, "V.Reader Emulator\n\nEmulates the VTech V.Reader (Nuvoton W55VA91, ARM926EJ-S) and runs the original firmware from VTech's GPL release:\nLinux 2.6.17, GNAND flash, Flash Lite player and the system menu.",
@@ -441,6 +491,11 @@ static int app_main(void) {
     vr_snprintf(p_key, sizeof p_key, "%skey.bin", datadir);
     vr_snprintf(p_kernel, sizeof p_kernel, "%skernel.bin", datadir);
     vr_snprintf(p_cartcfg, sizeof p_cartcfg, "%scartridge.txt", datadir);
+    vr_snprintf(p_viewcfg, sizeof p_viewcfg, "%sview.txt", datadir);
+    {   /* window size chosen last time (View > Size); 1x if never set */
+        FILE *f = fopen(p_viewcfg, "rb");
+        if (f) { char c = 0; if (fread(&c, 1, 1, f) == 1 && c >= '1' && c <= '4') scale = c - '0'; fclose(f); }
+    }
 
     HINSTANCE hi = GetModuleHandleA(NULL);
     WNDCLASSA wc;
@@ -468,6 +523,8 @@ static int app_main(void) {
     AppendMenuA(hview, MF_STRING, ID_X2, "Size &2x");
     AppendMenuA(hview, MF_STRING, ID_X3, "Size &3x");
     AppendMenuA(hview, MF_STRING, ID_X4, "Size &4x");
+    AppendMenuA(hview, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(hview, MF_STRING, ID_FULLSCREEN, "&Fullscreen\tAlt+Enter");
     AppendMenuA(hmenu, MF_POPUP, (unsigned long long)hview, "&View");
     HMENU hm = CreatePopupMenu();
     AppendMenuA(hm, MF_STRING, ID_KEYS, "&Controls...");
@@ -475,8 +532,8 @@ static int app_main(void) {
     AppendMenuA(hmenu, MF_POPUP, (unsigned long long)hm, "&Help");
 
     RECT r = {0, 0, LCD_W * scale, LCD_H * scale};
-    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 1);
-    hwnd = CreateWindowExA(0, "VReaderEmu", "V.Reader Emulator", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+    AdjustWindowRect(&r, WIN_STYLE, 1);
+    hwnd = CreateWindowExA(0, "VReaderEmu", "V.Reader Emulator", WIN_STYLE | WS_VISIBLE,
                            CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, hmenu, hi, NULL);
     set_scale(scale);
     UpdateWindow(hwnd);

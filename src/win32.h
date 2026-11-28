@@ -152,6 +152,11 @@ IMPORT BOOL WINAPI SetMenu(HWND, HMENU);
 IMPORT DWORD WINAPI CheckMenuItem(HMENU, UINT, UINT);
 IMPORT BOOL WINAPI DestroyWindow(HWND);
 IMPORT int WINAPI FillRect(HDC, const RECT *, HBRUSH);
+typedef struct { DWORD cbSize; RECT rcMonitor, rcWork; DWORD dwFlags; } MONITORINFO;
+IMPORT LONG WINAPI SetWindowLongA(HWND, int, LONG);
+IMPORT BOOL WINAPI GetWindowRect(HWND, RECT *);
+IMPORT HANDLE WINAPI MonitorFromWindow(HWND, DWORD);
+IMPORT BOOL WINAPI GetMonitorInfoA(HANDLE, MONITORINFO *);
 
 IMPORT int WINAPI StretchDIBits(HDC, int, int, int, int, int, int, int, int, const void *, const BITMAPINFO *, UINT, DWORD);
 IMPORT int WINAPI SetStretchBltMode(HDC, int);

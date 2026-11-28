@@ -62,6 +62,14 @@ Accepted formats:
 | Mouse | Touch screen |
 | F11 | Pause emulation |
 | Hold Tab | Fast forward |
+| Alt+Enter | Fullscreen on/off |
+
+### Window size
+
+The window opens at 1x (480×272) the first time and has a fixed size, so the
+picture always fills it with no black bars. Pick 1x–4x under **View > Size**. The
+choice is remembered (`vreader_data\view.txt`). **View > Fullscreen** (Alt+Enter)
+fills the monitor while keeping the V.Reader's aspect ratio.
 
 ## Building
 
@@ -73,6 +81,15 @@ needed. The few Win32/msvcrt functions used are declared in `src/win32.h` and
 ./build_win.sh      # -> build/VReaderEmu.exe  (needs clang, lld-link, llvm-dlltool)
 make                # -> build/vrhead          (headless Linux test harness)
 ```
+
+On Windows, install LLVM (`winget install LLVM.LLVM`) and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build_win.ps1   # -> build\VReaderEmu.exe
+```
+
+Pushing a tag like `v1.1` makes GitHub Actions build the exe and publish
+`VReaderEmu-<tag>-win64.zip` (exe + `firmware\` + README) as a release.
 
 The headless harness boots the firmware and writes screenshots (`screenNN.ppm`).
 Useful environment variables: `SYS=1` (syscall trace), `EXC=1` (exception trace),

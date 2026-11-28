@@ -30,3 +30,7 @@ EXPORTS
   GetKeyState
   DestroyWindow
   FillRect
+  SetWindowLongA
+  GetWindowRect
+  MonitorFromWindow
+  GetMonitorInfoA
